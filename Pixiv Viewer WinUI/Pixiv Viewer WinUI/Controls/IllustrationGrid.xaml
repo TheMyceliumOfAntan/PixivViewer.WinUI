@@ -146,6 +146,18 @@
                                                     Foreground="White"
                                                     Text="{x:Bind RatingText}" />
                                             </Border>
+
+                                            <Border
+                                                Padding="6,1"
+                                                Background="#E60067C0"
+                                                CornerRadius="6"
+                                                Visibility="{x:Bind IsAi, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="White"
+                                                    Text="AI" />
+                                            </Border>
                                         </StackPanel>
 
                                         <!--  右上角：页数  -->

@@ -33,14 +33,13 @@ public sealed class WrapLayout : NonVirtualizingLayout
         for (var i = 0; i < context.Children.Count; i++)
         {
             var child = context.Children[i];
-            child.Measure(new Size(Math.Max(0, maxWidth - x), double.PositiveInfinity));
+            child.Measure(new Size(maxWidth, double.PositiveInfinity));
 
             if (x > 0 && x + child.DesiredSize.Width > maxWidth)
             {
                 x = 0;
                 y += rowHeight + spacing;
                 rowHeight = 0;
-                child.Measure(new Size(maxWidth, double.PositiveInfinity));
             }
 
             x += child.DesiredSize.Width + spacing;
