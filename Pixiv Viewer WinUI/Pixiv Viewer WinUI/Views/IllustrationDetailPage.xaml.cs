@@ -1355,23 +1355,25 @@ public sealed partial class IllustrationDetailPage : Page
         }
     }
 
-    private async void OnDownloadClick(object sender, RoutedEventArgs e)
+    private void OnDownloadClick(object sender, RoutedEventArgs e)
     {
         if (View.Item is not Illustration item)
         {
             return;
         }
 
-        ShowHint("开始下载…");
-
         try
         {
-            var folder = await AppServices.Downloads.DownloadIllustrationAsync(item);
-            ShowHint(folder is null ? "下载失败：没有可用的图片地址" : $"已下载到 {folder}");
+            var result = AppServices.Downloads.EnqueueIllustration(item);
+            ShowHint(result.Added > 0
+                ? "已加入下载队列"
+                : result.Skipped > 0
+                    ? "已在下载队列中"
+                    : result.Failed > 0 ? "加入下载队列失败：无法创建下载文件夹" : "下载失败：没有可用的图片地址");
         }
         catch (Exception ex)
         {
-            ShowHint($"下载失败：{ex.Message}");
+            ShowHint($"加入下载队列失败：{ex.Message}");
         }
     }
 

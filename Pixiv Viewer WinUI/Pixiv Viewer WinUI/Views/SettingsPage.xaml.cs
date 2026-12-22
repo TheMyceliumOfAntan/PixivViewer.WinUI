@@ -55,6 +55,7 @@ private bool _mangaUiReady;
         UpdateModePanels();
         DownloadFolderBox.Text = AppServices.Settings.DownloadFolder;
         ConcurrencyBox.Value = AppServices.Settings.DownloadConcurrency;
+        SaveTagsSwitch.IsOn = AppServices.Settings.DownloadSaveTags;
         VersionText.Text = $"v{typeof(App).Assembly.GetName().Version?.ToString(3) ?? "1.0.0"}";
         _initializing = false;
 
@@ -231,6 +232,19 @@ private bool _mangaUiReady;
 
         AppServices.Settings.DownloadConcurrency = (int)args.NewValue;
         ShowHint($"并发下载数：{AppServices.Settings.DownloadConcurrency}");
+    }
+
+    private void OnSaveTagsToggled(object sender, RoutedEventArgs e)
+    {
+        if (_initializing)
+        {
+            return;
+        }
+
+        AppServices.Settings.DownloadSaveTags = SaveTagsSwitch.IsOn;
+        ShowHint(SaveTagsSwitch.IsOn
+            ? "已开启保存标签：下载时在作品文件夹写入 tags.txt"
+            : "已关闭保存标签");
     }
 
     private async void OnOpenDownloadFolderClick(object sender, RoutedEventArgs e)

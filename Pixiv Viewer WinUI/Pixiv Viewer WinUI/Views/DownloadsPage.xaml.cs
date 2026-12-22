@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -14,6 +15,7 @@ public sealed partial class DownloadsPage : Page
 {
     private readonly List<DownloadTask> _all = new();
     private string _filter = "all";
+    private bool _subscribed;
 
     public DownloadsPage()
     {
@@ -26,9 +28,16 @@ public sealed partial class DownloadsPage : Page
         await LoadAsync();
     }
 
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        UnsubscribeTasks();
+    }
+
     private async Task LoadAsync()
     {
         LoadingRing.IsActive = true;
+        UnsubscribeTasks();
 
         try
         {
@@ -44,12 +53,65 @@ public sealed partial class DownloadsPage : Page
                 _all.AddRange(tasks);
             }
 
+            SubscribeTasks();
             UpdateSummary();
             ApplyFilter();
         }
         finally
         {
             LoadingRing.IsActive = false;
+        }
+    }
+
+    private void SubscribeTasks()
+    {
+        foreach (var task in _all)
+        {
+            task.PropertyChanged += OnTaskPropertyChanged;
+        }
+
+        _subscribed = true;
+    }
+
+    private void UnsubscribeTasks()
+    {
+        if (!_subscribed)
+        {
+            return;
+        }
+
+        foreach (var task in _all)
+        {
+            task.PropertyChanged -= OnTaskPropertyChanged;
+        }
+
+        _subscribed = false;
+    }
+
+    private void OnTaskPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is not DownloadTask task)
+        {
+            return;
+        }
+
+        if (e.PropertyName == nameof(DownloadTask.State))
+        {
+            UpdateSummary();
+            if (_filter != "all")
+            {
+                ApplyFilter();
+            }
+
+            return;
+        }
+
+        if (e.PropertyName is nameof(DownloadTask.Progress)
+            or nameof(DownloadTask.BytesReceived)
+            or nameof(DownloadTask.TotalBytes)
+            or nameof(DownloadTask.BytesPerSecond))
+        {
+            UpdateSummary();
         }
     }
 
@@ -118,12 +180,10 @@ public sealed partial class DownloadsPage : Page
         if (isPause)
         {
             await AppServices.Downloads.PauseAsync(task);
-            task.State = DownloadState.Paused;
         }
         else
         {
             await AppServices.Downloads.ResumeAsync(task);
-            task.State = DownloadState.Downloading;
         }
 
         UpdateSummary();
@@ -132,11 +192,9 @@ public sealed partial class DownloadsPage : Page
 
     private async void OnRetryClick(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is DownloadTask task)
+        if (sender is FrameworkElement { Tag: DownloadTask task })
         {
             await AppServices.Downloads.RetryAsync(task);
-            task.State = DownloadState.Queued;
-            task.ErrorMessage = null;
             UpdateSummary();
             ApplyFilter();
         }
@@ -144,12 +202,17 @@ public sealed partial class DownloadsPage : Page
 
     private async void OnDeleteClick(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is not DownloadTask task)
+        if (sender is not FrameworkElement { Tag: DownloadTask task })
         {
             return;
         }
 
-        await AppServices.Downloads.DeleteAsync(task);
+        if (!await AppServices.Downloads.DeleteAsync(task))
+        {
+            return;
+        }
+
+        task.PropertyChanged -= OnTaskPropertyChanged;
         _all.Remove(task);
         UpdateSummary();
         ApplyFilter();
@@ -158,13 +221,20 @@ public sealed partial class DownloadsPage : Page
 
     private async void OnCancelClick(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is DownloadTask task)
+        if (sender is not FrameworkElement { Tag: DownloadTask task })
         {
-            await AppServices.Downloads.CancelAsync(task);
-            _all.Remove(task);
-            UpdateSummary();
-            ApplyFilter();
+            return;
         }
+
+        if (!await AppServices.Downloads.CancelAsync(task))
+        {
+            return;
+        }
+
+        task.PropertyChanged -= OnTaskPropertyChanged;
+        _all.Remove(task);
+        UpdateSummary();
+        ApplyFilter();
     }
 
     private void OnOpenClick(object sender, RoutedEventArgs e)
@@ -177,7 +247,19 @@ public sealed partial class DownloadsPage : Page
         var path = task.TargetPath;
         try
         {
-            // 文件已存在：直接定位并选中
+            // TargetPath 是作品文件夹：直接打开它
+            if (!string.IsNullOrWhiteSpace(path) && System.IO.Directory.Exists(path))
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    "explorer.exe",
+                    $"\"{path}\"")
+                {
+                    UseShellExecute = true,
+                });
+                return;
+            }
+
+            // 兼容旧记录里存的是具体文件路径
             if (!string.IsNullOrWhiteSpace(path) && System.IO.File.Exists(path))
             {
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
@@ -189,22 +271,19 @@ public sealed partial class DownloadsPage : Page
                 return;
             }
 
-            // 还没下完 / 文件被移动：退到所在文件夹
-            var folder = string.IsNullOrWhiteSpace(path)
-                ? AppServices.Downloads.DownloadFolder
-                : System.IO.Path.GetDirectoryName(path);
-
-            if (!string.IsNullOrEmpty(folder) && System.IO.Directory.Exists(folder))
+            if (System.IO.Directory.Exists(AppServices.Downloads.DownloadFolder))
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", folder)
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    "explorer.exe",
+                    AppServices.Downloads.DownloadFolder)
                 {
                     UseShellExecute = true,
                 });
-                Subtitle.Text = "文件还没下载完，已打开它所在的文件夹";
+                Subtitle.Text = "找不到作品文件夹，已打开下载根目录";
                 return;
             }
 
-            Subtitle.Text = "找不到文件，可能已被移动或删除";
+            Subtitle.Text = "找不到作品文件夹，可能已被移动或删除";
         }
         catch (Exception ex)
         {
@@ -215,11 +294,6 @@ public sealed partial class DownloadsPage : Page
     private async void OnPauseAllClick(object sender, RoutedEventArgs e)
     {
         await AppServices.Downloads.PauseAllAsync();
-        foreach (var task in _all.Where(t => t.IsActive))
-        {
-            task.State = DownloadState.Paused;
-        }
-
         UpdateSummary();
         ApplyFilter();
     }
@@ -227,11 +301,6 @@ public sealed partial class DownloadsPage : Page
     private async void OnResumeAllClick(object sender, RoutedEventArgs e)
     {
         await AppServices.Downloads.ResumeAllAsync();
-        foreach (var task in _all.Where(t => t.State == DownloadState.Paused))
-        {
-            task.State = DownloadState.Downloading;
-        }
-
         UpdateSummary();
         ApplyFilter();
     }
@@ -239,7 +308,12 @@ public sealed partial class DownloadsPage : Page
     private async void OnClearCompletedClick(object sender, RoutedEventArgs e)
     {
         await AppServices.Downloads.ClearCompletedAsync();
-        _all.RemoveAll(t => t.IsCompleted);
+        foreach (var task in _all.Where(t => t.IsCompleted).ToList())
+        {
+            task.PropertyChanged -= OnTaskPropertyChanged;
+            _all.Remove(task);
+        }
+
         UpdateSummary();
         ApplyFilter();
     }

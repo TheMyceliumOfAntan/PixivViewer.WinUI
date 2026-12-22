@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.Linq;
 using System.Numerics;
 using Microsoft.UI.Dispatching;
@@ -8,6 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Pixiv_Viewer_WinUI.Models;
+using Pixiv_Viewer_WinUI.Services;
 using Windows.UI;
 
 namespace Pixiv_Viewer_WinUI.Controls;
@@ -47,11 +49,15 @@ public sealed partial class IllustrationGrid : UserControl
 
     private readonly DispatcherQueueTimer _toastTimer;
     private DispatcherQueueTimer? _scrollResetTimer;
+    private readonly HashSet<string> _selectedIds = new(StringComparer.Ordinal);
+    private bool _selectionMode;
+    private INotifyCollectionChanged? _observedCollection;
 
     public IllustrationGrid()
     {
         InitializeComponent();
         Scroller.SizeChanged += OnScrollerSizeChanged;
+        Unloaded += (_, _) => ExitSelectionMode();
         Loaded += (_, _) =>
         {
             ApplyLayoutOptions();
@@ -102,6 +108,23 @@ public sealed partial class IllustrationGrid : UserControl
     {
         get => (double)GetValue(MinItemWidthProperty);
         set => SetValue(MinItemWidthProperty, value);
+    }
+
+    /// <summary>当前是否处于列表多选模式。</summary>
+    public bool IsSelectionMode => _selectionMode;
+
+    /// <summary>退出多选并清空已选项。</summary>
+    public void ExitSelectionMode()
+    {
+        if (!_selectionMode)
+        {
+            return;
+        }
+
+        _selectionMode = false;
+        _selectedIds.Clear();
+        UpdateSelectionUi();
+        RefreshCardSelectionVisuals();
     }
 
     public void ScrollToTop()
@@ -202,6 +225,15 @@ public sealed partial class IllustrationGrid : UserControl
     /// <summary>数据换了就强制重排一次（并丢掉旧卡片），内容不足一屏时交给页面续加载。</summary>
     private void OnItemsSourceChanged()
     {
+        ExitSelectionMode();
+        DetachObservedCollection();
+
+        if (ItemsSource is INotifyCollectionChanged notifier)
+        {
+            _observedCollection = notifier;
+            notifier.CollectionChanged += OnItemsCollectionChanged;
+        }
+
         // 换筛选条件时页面会整体换掉 ItemsSource。ItemsRepeater 会按「索引」复用已实例化的卡片，
         // 只调用 InvalidateMeasure 不会重新绑定数据，会出现「布局高度变了但图片没变」。
         // 这里先置空再赋回，强制它销毁并重建所有元素。
@@ -254,10 +286,225 @@ public sealed partial class IllustrationGrid : UserControl
         var item = (sender as FrameworkElement)?.Tag as Illustration
                    ?? (sender as FrameworkElement)?.DataContext as Illustration;
 
-        if (item is not null)
+        if (item is null)
         {
-            ItemInvoked?.Invoke(this, item);
+            return;
         }
+
+        if (_selectionMode)
+        {
+            ToggleSelected(item);
+            return;
+        }
+
+        ItemInvoked?.Invoke(this, item);
+    }
+
+    private void OnCardLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && button.Tag is Illustration item)
+        {
+            ApplyCardSelectionVisual(button, item);
+        }
+    }
+
+    private void OnCardContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        if (_selectionMode)
+        {
+            args.Handled = true;
+        }
+    }
+
+    private void OnMenuMultiSelect(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is Illustration item)
+        {
+            EnterSelectionMode(item);
+        }
+    }
+
+    private void OnSelectAllClick(object sender, RoutedEventArgs e)
+    {
+        if (!_selectionMode)
+        {
+            return;
+        }
+
+        if (ItemsSource is IReadOnlyList<Illustration> items)
+        {
+            foreach (var item in items)
+            {
+                _selectedIds.Add(item.Id);
+            }
+        }
+
+        UpdateSelectionUi();
+        RefreshCardSelectionVisuals();
+    }
+
+    private void OnBatchDownloadClick(object sender, RoutedEventArgs e)
+    {
+        if (!_selectionMode)
+        {
+            return;
+        }
+
+        var items = GetSelectedItems();
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        _ = IllustrationActions.EnqueueBatchAsync(this, items);
+        ExitSelectionMode();
+    }
+
+    private void OnCancelSelectionClick(object sender, RoutedEventArgs e) => ExitSelectionMode();
+
+    private void EnterSelectionMode(Illustration item)
+    {
+        _selectionMode = true;
+        _selectedIds.Clear();
+        _selectedIds.Add(item.Id);
+        UpdateSelectionUi();
+        RefreshCardSelectionVisuals();
+    }
+
+    private void ToggleSelected(Illustration item)
+    {
+        if (!_selectedIds.Remove(item.Id))
+        {
+            _selectedIds.Add(item.Id);
+        }
+
+        UpdateSelectionUi();
+
+        if (ItemsSource is IReadOnlyList<Illustration> items)
+        {
+            for (var index = 0; index < items.Count; index++)
+            {
+                if (items[index].Id != item.Id)
+                {
+                    continue;
+                }
+
+                if (Repeater.TryGetElement(index) is Button button)
+                {
+                    ApplyCardSelectionVisual(button, items[index]);
+                }
+
+                break;
+            }
+        }
+    }
+
+    private IReadOnlyList<Illustration> GetSelectedItems()
+    {
+        if (ItemsSource is not IReadOnlyList<Illustration> items)
+        {
+            return Array.Empty<Illustration>();
+        }
+
+        return items.Where(item => _selectedIds.Contains(item.Id)).ToList();
+    }
+
+    private void UpdateSelectionUi()
+    {
+        SelectionBar.Visibility = _selectionMode ? Visibility.Visible : Visibility.Collapsed;
+        SelectionCountText.Text = $"已选 {_selectedIds.Count} 项";
+        BatchDownloadButton.IsEnabled = _selectionMode && _selectedIds.Count > 0;
+    }
+
+    private void RefreshCardSelectionVisuals()
+    {
+        if (ItemsSource is not IReadOnlyList<Illustration> items)
+        {
+            return;
+        }
+
+        for (var index = 0; index < items.Count; index++)
+        {
+            if (Repeater.TryGetElement(index) is Button button)
+            {
+                ApplyCardSelectionVisual(button, items[index]);
+            }
+        }
+    }
+
+    private void ApplyCardSelectionVisual(Button button, Illustration item)
+    {
+        var selected = _selectionMode && _selectedIds.Contains(item.Id);
+
+        if (FindCardElement<Border>(button, "SelectionRing") is { } ring)
+        {
+            ring.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (FindCardElement<Border>(button, "SelectionBadge") is { } badge)
+        {
+            badge.Visibility = _selectionMode && !selected ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (FindCardElement<Border>(button, "SelectionBadgeSelected") is { } selectedBadge)
+        {
+            selectedBadge.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    private static T? FindCardElement<T>(Button button, string name) where T : FrameworkElement
+    {
+        if (button.FindName(name) is T direct)
+        {
+            return direct;
+        }
+
+        return FindDescendant<T>(button, name);
+    }
+
+    private static T? FindDescendant<T>(DependencyObject root, string name) where T : FrameworkElement
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var index = 0; index < count; index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is T match && match.Name == name)
+            {
+                return match;
+            }
+
+            if (FindDescendant<T>(child, name) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    private void DetachObservedCollection()
+    {
+        if (_observedCollection is not null)
+        {
+            _observedCollection.CollectionChanged -= OnItemsCollectionChanged;
+            _observedCollection = null;
+        }
+    }
+
+    private void OnItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (!_selectionMode)
+        {
+            return;
+        }
+
+        // 追加下一页（滚动加载更多）时保留选择；列表重置 / 移除 / 替换时退出多选。
+        if (e.Action == NotifyCollectionChangedAction.Add)
+        {
+            return;
+        }
+
+        ExitSelectionMode();
     }
 
     private void OnCardPointerEntered(object sender, PointerRoutedEventArgs e)
@@ -314,6 +561,10 @@ public sealed partial class IllustrationGrid : UserControl
                         menuItem,
                         bookmarked && isPrivate ? "\uE785" : "\uE72E",
                         bookmarked && isPrivate ? PrivateActiveColor : null);
+                    break;
+
+                case "MultiSelectMenuItem":
+                    menuItem.Visibility = _selectionMode ? Visibility.Collapsed : Visibility.Visible;
                     break;
             }
         }

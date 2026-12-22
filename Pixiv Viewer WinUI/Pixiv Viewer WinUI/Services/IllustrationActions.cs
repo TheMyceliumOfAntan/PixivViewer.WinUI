@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Pixiv_Viewer_WinUI.Controls;
 using Pixiv_Viewer_WinUI.Models;
@@ -52,18 +53,68 @@ public static class IllustrationActions
             : "操作失败：请检查登录状态或网络");
     }
 
-    public static async Task DownloadAsync(IllustrationGrid grid, Illustration item)
+    public static Task DownloadAsync(IllustrationGrid grid, Illustration item)
     {
-        grid.ShowToast("开始下载…");
-
         try
         {
-            var folder = await AppServices.Downloads.DownloadIllustrationAsync(item);
-            grid.ShowToast(folder is null ? "下载失败：没有可用的图片地址" : $"已下载到 {folder}");
+            var result = AppServices.Downloads.EnqueueIllustration(item);
+            grid.ShowToast(result.Added > 0
+                ? "已加入下载队列"
+                : result.Skipped > 0
+                    ? "已在下载队列中"
+                    : result.Failed > 0 ? "加入下载队列失败：无法创建下载文件夹" : "下载失败：没有可用的图片地址");
         }
         catch (Exception ex)
         {
-            grid.ShowToast($"下载失败：{ex.Message}");
+            grid.ShowToast($"加入下载队列失败：{ex.Message}");
         }
+
+        return Task.CompletedTask;
+    }
+
+    public static Task EnqueueBatchAsync(IllustrationGrid grid, IReadOnlyList<Illustration> items)
+    {
+        try
+        {
+            var result = AppServices.Downloads.EnqueueIllustrations(items);
+            if (result.Added > 0)
+            {
+                var message = $"已加入下载队列：{result.Added} 项";
+                if (result.Skipped > 0)
+                {
+                    message += $"，跳过 {result.Skipped} 项已在队列中";
+                }
+
+                if (result.NoUrls > 0)
+                {
+                    message += $"，{result.NoUrls} 项无可用图片地址";
+                }
+
+                if (result.Failed > 0)
+                {
+                    message += $"，{result.Failed} 项入队失败";
+                }
+
+                grid.ShowToast(message);
+            }
+            else if (result.Skipped > 0)
+            {
+                grid.ShowToast("所选作品已在下载队列中");
+            }
+            else if (result.Failed > 0)
+            {
+                grid.ShowToast("加入下载队列失败：无法创建下载文件夹");
+            }
+            else
+            {
+                grid.ShowToast("下载失败：没有可用的图片地址");
+            }
+        }
+        catch (Exception ex)
+        {
+            grid.ShowToast($"加入下载队列失败：{ex.Message}");
+        }
+
+        return Task.CompletedTask;
     }
 }

@@ -10,16 +10,31 @@ using Windows.Storage.Pickers;
 
 namespace Pixiv_Viewer_WinUI.Services;
 
+/// <summary>入队结果：新增 / 已在队列中跳过 / 无可用图片地址。</summary>
+public sealed class DownloadEnqueueResult
+{
+    public int Added { get; init; }
+
+    public int Skipped { get; init; }
+
+    public int NoUrls { get; init; }
+
+    public int Failed { get; init; }
+}
+
 /// <summary>
-/// 下载任务管理契约（暂停 / 继续 / 取消 / 重试 / 清空 / 打开目录）+ 作品下载 / 单图另存为。
+/// 下载任务管理契约（持久化队列 / 暂停 / 继续 / 取消 / 重试 / 清空 / 打开目录）+ 作品入队 / 单图另存为。
 /// </summary>
 public interface IDownloadService
 {
     /// <summary>作品下载根目录。</summary>
     string DownloadFolder { get; }
 
-    /// <summary>下载整件作品（优先原图），返回保存目录；失败返回 null。</summary>
-    Task<string?> DownloadIllustrationAsync(Illustration item, CancellationToken cancellationToken = default);
+    /// <summary>把一件作品加入下载队列（已在队列中的同作品跳过）。</summary>
+    DownloadEnqueueResult EnqueueIllustration(Illustration item);
+
+    /// <summary>批量把作品按顺序加入下载队列。</summary>
+    DownloadEnqueueResult EnqueueIllustrations(IEnumerable<Illustration> items);
 
     /// <summary>弹出「另存为」对话框保存单张图片。</summary>
     Task<bool> SaveImageAsync(string url, string suggestedFileName, CancellationToken cancellationToken = default);

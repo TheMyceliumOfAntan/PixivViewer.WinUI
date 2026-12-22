@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Pixiv_Viewer_WinUI.Helpers;
 
 namespace Pixiv_Viewer_WinUI.Models;
@@ -41,6 +42,15 @@ public sealed class DownloadTask : ObservableObject
     public string TargetPath { get; set; } = string.Empty;
 
     public int PageCount { get; set; } = 1;
+
+    /// <summary>作品各页图片地址（入队时快照，重试 / 重启后继续使用）。</summary>
+    public List<string> Urls { get; set; } = new();
+
+    /// <summary>标签原文（入队时快照）。</summary>
+    public List<string> Tags { get; set; } = new();
+
+    /// <summary>该任务完成时是否写入 tags.txt（入队时快照）。</summary>
+    public bool SaveTags { get; set; }
 
     public DownloadState State
     {
@@ -164,5 +174,5 @@ public sealed class DownloadTask : ObservableObject
         ? $"{Format.Bytes((long)BytesPerSecond)}/s"
         : string.Empty;
 
-    public string PageText => PageCount > 1 ? $"第 {CurrentPage}/{PageCount} 页" : string.Empty;
+    public string PageText => PageCount > 1 && CurrentPage > 0 ? $"第 {CurrentPage}/{PageCount} 页" : string.Empty;
 }

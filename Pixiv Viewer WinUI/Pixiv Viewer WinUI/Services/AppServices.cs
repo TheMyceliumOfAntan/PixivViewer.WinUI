@@ -102,6 +102,7 @@ public sealed class AppSettings : ObservableObject
     private bool _showAi = true;
     private string _downloadFolder = string.Empty;
     private int _downloadConcurrency = 3;
+    private bool _downloadSaveTags;
     private string _blockedTags = string.Empty;
     private ElementTheme _theme = ElementTheme.Default;
 
@@ -131,6 +132,9 @@ public sealed class AppSettings : ObservableObject
             ? MangaInpaintMode.Lama
             : MangaInpaintMode.Classic;
         _mangaGpuEnabled = stored.MangaGpuEnabled;
+        _downloadFolder = stored.DownloadFolder ?? string.Empty;
+        _downloadConcurrency = Math.Clamp(stored.DownloadConcurrency, 1, 8);
+        _downloadSaveTags = stored.DownloadSaveTags;
         _lastUpdateCheck = DateTimeOffset.TryParse(stored.LastUpdateCheckUtc, out var lastCheck)
             ? lastCheck
             : null;
@@ -330,6 +334,9 @@ public sealed class AppSettings : ObservableObject
             LastUpdateCheckUtc = _lastUpdateCheck?.ToString("O", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
             MangaInpaintMode = _mangaInpaintMode == MangaInpaintMode.Lama ? "lama" : "classic",
             MangaGpuEnabled = _mangaGpuEnabled,
+            DownloadFolder = _downloadFolder,
+            DownloadConcurrency = _downloadConcurrency,
+            DownloadSaveTags = _downloadSaveTags,
         });
     }
 
@@ -437,14 +444,40 @@ public sealed class AppSettings : ObservableObject
     public string DownloadFolder
     {
         get => _downloadFolder;
-        set => SetProperty(ref _downloadFolder, value);
+        set
+        {
+            if (SetProperty(ref _downloadFolder, value ?? string.Empty))
+            {
+                Persist();
+            }
+        }
     }
 
-    /// <summary>同时下载的文件数（1~8）。</summary>
+    /// <summary>同时下载的图片数量（1~8）。</summary>
     public int DownloadConcurrency
     {
         get => _downloadConcurrency;
-        set => SetProperty(ref _downloadConcurrency, System.Math.Clamp(value, 1, 8));
+        set
+        {
+            var clamped = System.Math.Clamp(value, 1, 8);
+            if (SetProperty(ref _downloadConcurrency, clamped))
+            {
+                Persist();
+            }
+        }
+    }
+
+    /// <summary>开启后作品下载文件夹内写入 tags.txt。</summary>
+    public bool DownloadSaveTags
+    {
+        get => _downloadSaveTags;
+        set
+        {
+            if (SetProperty(ref _downloadSaveTags, value))
+            {
+                Persist();
+            }
+        }
     }
 
     public event EventHandler? SampleDataChanged;

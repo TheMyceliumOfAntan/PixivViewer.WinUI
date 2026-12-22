@@ -473,6 +473,28 @@
                                 ValueChanged="OnConcurrencyChanged" />
                         </Grid>
     
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2">
+                                <TextBlock FontSize="14" Text="保存标签" />
+                                <TextBlock
+                                    Style="{StaticResource MetaTextBlockStyle}"
+                                    Text="开启后每个作品文件夹内写入 tags.txt（每行一个标签原文）"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch
+                                x:Name="SaveTagsSwitch"
+                                Grid.Column="1"
+                                MinWidth="0"
+                                VerticalAlignment="Center"
+                                OffContent=""
+                                OnContent=""
+                                Toggled="OnSaveTagsToggled" />
+                        </Grid>
+
                         <Button Click="OnOpenDownloadFolderClick" Content="打开下载文件夹" />
                     </StackPanel>
                 </Border>

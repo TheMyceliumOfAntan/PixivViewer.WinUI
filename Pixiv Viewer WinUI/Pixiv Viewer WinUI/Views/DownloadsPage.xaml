@@ -166,7 +166,7 @@
                                         <TextBlock Style="{StaticResource MetaTextBlockStyle}" Text="{x:Bind StateText, Mode=OneWay}" />
                                         <TextBlock Style="{StaticResource MetaTextBlockStyle}" Text="{x:Bind SizeText, Mode=OneWay}" />
                                         <TextBlock Style="{StaticResource MetaTextBlockStyle}" Text="{x:Bind SpeedText, Mode=OneWay}" />
-                                        <TextBlock Style="{StaticResource MetaTextBlockStyle}" Text="{x:Bind PageText}" />
+                                        <TextBlock Style="{StaticResource MetaTextBlockStyle}" Text="{x:Bind PageText, Mode=OneWay}" />
                                     </StackPanel>
                                 </StackPanel>
 
@@ -240,7 +240,7 @@
                 <TextBlock
                     x:Name="EmptyMessage"
                     Style="{StaticResource EmptyStateMessageStyle}"
-                    Text="在作品详情页点击「下载」，任务会出现在这里，可随时暂停或继续。" />
+                    Text="在列表多选或作品详情页点击「下载」，任务会出现在这里，可随时暂停或继续。" />
             </StackPanel>
 
             <ProgressRing

@@ -4,10 +4,12 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using Pixiv_Viewer_WinUI.Controls;
 using Pixiv_Viewer_WinUI.Models;
 using Pixiv_Viewer_WinUI.Services;
+using Windows.System;
 
 namespace Pixiv_Viewer_WinUI.Views;
 
@@ -27,6 +29,16 @@ public sealed partial class RankingPage : Page
     {
         InitializeComponent();
         Illustrations.ItemsSource = _items;
+        AddHandler(KeyDownEvent, new KeyEventHandler(OnPageKeyDown), true);
+    }
+
+    private void OnPageKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape && Illustrations.IsSelectionMode)
+        {
+            Illustrations.ExitSelectionMode();
+            e.Handled = true;
+        }
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)

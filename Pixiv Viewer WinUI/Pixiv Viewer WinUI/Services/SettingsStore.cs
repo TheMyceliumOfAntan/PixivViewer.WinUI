@@ -32,6 +32,15 @@ internal sealed class StoredSettings
 
     /// <summary>漫画翻译是否启用 GPU（DirectML）加速；关闭后强制 CPU。</summary>
     public bool MangaGpuEnabled { get; set; } = true;
+
+    /// <summary>作品下载保存目录；空则用「图片\Pixiv」。</summary>
+    public string DownloadFolder { get; set; } = string.Empty;
+
+    /// <summary>同时下载的图片数量（1~8）。</summary>
+    public int DownloadConcurrency { get; set; } = 3;
+
+    /// <summary>下载作品时是否在作品文件夹内写入 tags.txt。</summary>
+    public bool DownloadSaveTags { get; set; }
 }
 
 /// <summary>

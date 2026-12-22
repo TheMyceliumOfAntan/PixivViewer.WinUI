@@ -284,7 +284,15 @@ public sealed partial class UserPage : Page
     {
         if (e.Key == VirtualKey.Escape)
         {
-            GoBack();
+            if (Illustrations.IsSelectionMode)
+            {
+                Illustrations.ExitSelectionMode();
+            }
+            else
+            {
+                GoBack();
+            }
+
             e.Handled = true;
         }
     }
